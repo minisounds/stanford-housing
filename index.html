@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Stanford Row Tier List</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181a20;
+    --panel-2: #1f222a;
+    --border: #2a2e38;
+    --text: #e9ecf1;
+    --muted: #9aa1ad;
+    --accent: #8ab4ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .spacer { flex: 1; }
+  header button { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); padding: 7px 12px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  header button:hover { background: #262a35; }
+  header .hint { color: var(--muted); font-size: 12px; }
+
+  main { padding: 16px 20px 220px; max-width: 1400px; margin: 0 auto; }
+
+  .tier {
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    background: var(--panel);
+    min-height: 120px;
+  }
+  .tier:last-of-type { border-bottom: 1px solid var(--border); }
+  .tier-label {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 700;
+    color: #1a1a1a;
+    user-select: none;
+    cursor: text;
+    text-align: center;
+    padding: 4px;
+  }
+  .tier-row {
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 6px;
+    background: var(--panel);
+    align-content: flex-start;
+    min-height: 120px;
+  }
+  .tier-row.drag-over { background: #232733; }
+
+  .pool {
+    margin-top: 20px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    padding: 8px;
+    border-radius: 6px;
+  }
+  .pool h2 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; }
+  .pool .tier-row { background: transparent; min-height: 100px; padding: 0; }
+
+  .card {
+    width: 150px; height: 108px;
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    background-size: cover;
+    background-position: center;
+    background-color: #2a2e38;
+    flex: 0 0 auto;
+    border: 1px solid rgba(255,255,255,0.08);
+    transition: transform 0.08s ease;
+  }
+  .card:active { cursor: grabbing; transform: scale(0.98); }
+  .card.dragging { opacity: 0.4; }
+  .card .label {
+    position: absolute; inset: auto 0 0 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.5) 60%, rgba(0,0,0,0) 100%);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 18px 7px 6px;
+    line-height: 1.15;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+    pointer-events: none;
+  }
+
+  footer { color: var(--muted); font-size: 11px; text-align: center; padding: 16px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stanford Row — Tier List</h1>
+  <span class="hint">Drag houses into tiers. Click a tier label to rename it.</span>
+  <span class="spacer"></span>
+  <button id="reset">Reset</button>
+</header>
+
+<main>
+  <div id="tiers"></div>
+
+  <div class="pool">
+    <h2>Unranked</h2>
+    <div class="tier-row" data-tier="pool" id="pool"></div>
+  </div>
+</main>
+
+<footer>
+  Data source: <a href="https://rde.stanford.edu/studenthousing/self-operated-houses" target="_blank" rel="noopener">Stanford R&amp;DE — Self-Operated Houses</a>. Ranking saved locally in your browser.
+</footer>
+
+<script>
+// House definitions with real exterior photo URLs from Stanford ResEd.
+const HOUSES = [
+  { id: "539-cowell", name: "Synergy + Terra", image: "https://queer.stanford.edu/sites/g/files/sbiybj19826/files/media/image/terra_house_0.jpeg" },
+  { id: "550-san-juan", name: "550 San Juan (Synergy)", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/row_synergy-2_0.jpg" },
+  { id: "586-mayfield", name: "Kairos", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/img_8730-1.jpg" },
+  { id: "680-lomita", name: "680", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/row-680-lomita_0.jpg" },
+  { id: "1115-campus", name: "1115 Campus Drive (EBF)", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/img_8724-1.jpg" },
+  { id: "bob", name: "BOB (Robert Moore South)", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/robert-moore-south-2022_0.jpg" },
+  { id: "durand", name: "Durand", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/1_0.jpg" },
+  { id: "grove", name: "Grove", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/grove-2022_0.jpg" },
+  { id: "jerry", name: "Jerry", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/row_jerry-2_0.jpg" },
+  { id: "mars", name: "Mars", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/mars-2022_0.jpg" },
+  { id: "narnia", name: "Narnia", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/narnia-web_0.jpg" },
+  { id: "neptune", name: "Neptune", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/650_mayfield-compressed_0.png" },
+  { id: "pluto", name: "Pluto", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/3_0_0.jpg" },
+  { id: "roth", name: "Roth", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/roth_0.jpg" },
+  { id: "storey", name: "Storey House", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/storey_2022_0.jpg" },
+  { id: "warehaus", name: "The Warehaus", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/620-mayfield-2022_0.jpg" },
+  { id: "toussaint", name: "Toussaint Louverture", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/610-mayfield-2022_0.jpg" },
+  { id: "xanadu", name: "Xanadu", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/xanadu_1.jpg" },
+  { id: "well-house", name: "Robert Moore North (Well House)", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/robert-moore-south-well-house_0.jpg" },
+  { id: "muwekma", name: "Muwekma-Tah-Ruk", image: "https://resed.stanford.edu/sites/g/files/sbiybj18956/files/media/image/muwekma-2022_0.jpg" },
+];
+
+const DEFAULT_TIERS = [
+  { id: "S", label: "S", color: "#ff7f7f" },
+  { id: "A", label: "A", color: "#ffbf7f" },
+  { id: "B", label: "B", color: "#ffdf7f" },
+  { id: "C", label: "C", color: "#ffff7f" },
+  { id: "D", label: "D", color: "#bfff7f" },
+  { id: "F", label: "F", color: "#7fff7f" },
+];
+
+const STORAGE_KEY = "stanford-row-tierlist-v1";
+
+function imageFor(h) {
+  return h.image || `https://picsum.photos/seed/${encodeURIComponent("stanford-" + h.id)}/300/200`;
+}
+
+function defaultState() {
+  return {
+    tiers: DEFAULT_TIERS.map(t => ({ ...t, items: [] })),
+    pool: HOUSES.map(h => h.id),
+  };
+}
+
+function loadState() {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored) {
+    try { return migrate(JSON.parse(stored)); } catch (e) {}
+  }
+  return defaultState();
+}
+
+function migrate(s) {
+  // Ensure every house appears exactly once across tiers + pool
+  const seen = new Set();
+  s.tiers = (s.tiers || DEFAULT_TIERS.map(t => ({...t, items: []}))).map(t => {
+    t.items = (t.items || []).filter(id => HOUSES.find(h => h.id === id) && !seen.has(id) && seen.add(id));
+    return t;
+  });
+  s.pool = (s.pool || []).filter(id => HOUSES.find(h => h.id === id) && !seen.has(id) && seen.add(id));
+  // Add any missing houses to pool
+  for (const h of HOUSES) if (!seen.has(h.id)) s.pool.push(h.id);
+  return s;
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+let state = loadState();
+
+const tiersEl = document.getElementById("tiers");
+const poolEl = document.getElementById("pool");
+
+function render() {
+  tiersEl.innerHTML = "";
+  for (const tier of state.tiers) {
+    const row = document.createElement("div");
+    row.className = "tier";
+
+    const label = document.createElement("div");
+    label.className = "tier-label";
+    label.style.background = tier.color;
+    label.textContent = tier.label;
+    label.contentEditable = "true";
+    label.spellcheck = false;
+    label.addEventListener("blur", () => {
+      tier.label = label.textContent.trim() || tier.id;
+      saveState();
+    });
+    label.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); label.blur(); }
+    });
+
+    const items = document.createElement("div");
+    items.className = "tier-row";
+    items.dataset.tier = tier.id;
+    attachDropZone(items);
+    for (const id of tier.items) items.appendChild(cardEl(id));
+
+    row.appendChild(label);
+    row.appendChild(items);
+    tiersEl.appendChild(row);
+  }
+
+  poolEl.innerHTML = "";
+  attachDropZone(poolEl);
+  for (const id of state.pool) poolEl.appendChild(cardEl(id));
+}
+
+function cardEl(id) {
+  const h = HOUSES.find(x => x.id === id);
+  const c = document.createElement("div");
+  c.className = "card";
+  c.draggable = true;
+  c.dataset.id = id;
+  c.style.backgroundImage = `url("${imageFor(h)}")`;
+  c.title = h.name;
+  const lbl = document.createElement("div");
+  lbl.className = "label";
+  lbl.textContent = h.name;
+  c.appendChild(lbl);
+
+  c.addEventListener("dragstart", (e) => {
+    c.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", id);
+  });
+  c.addEventListener("dragend", () => c.classList.remove("dragging"));
+  return c;
+}
+
+function attachDropZone(el) {
+  el.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    el.classList.add("drag-over");
+  });
+  el.addEventListener("dragleave", (e) => {
+    if (e.target === el) el.classList.remove("drag-over");
+  });
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.classList.remove("drag-over");
+    const id = e.dataTransfer.getData("text/plain");
+    if (!id) return;
+    removeFromAll(id);
+    const targetTier = el.dataset.tier;
+    // Determine insertion index based on drop position
+    const after = getDragAfterElement(el, e.clientX, e.clientY);
+    const targetArr = targetTier === "pool" ? state.pool : state.tiers.find(t => t.id === targetTier).items;
+    if (after == null) targetArr.push(id);
+    else {
+      const idx = [...el.children].indexOf(after);
+      targetArr.splice(idx, 0, id);
+    }
+    saveState();
+    render();
+  });
+}
+
+function getDragAfterElement(container, x, y) {
+  const cards = [...container.querySelectorAll(".card:not(.dragging)")];
+  let closest = null;
+  let closestDist = Number.POSITIVE_INFINITY;
+  for (const c of cards) {
+    const box = c.getBoundingClientRect();
+    // Use horizontal distance primarily within the same row
+    const cy = box.top + box.height / 2;
+    const sameRow = Math.abs(y - cy) < box.height / 2 + 4;
+    if (!sameRow) continue;
+    const dx = x - (box.left + box.width / 2);
+    if (dx < 0 && Math.abs(dx) < closestDist) {
+      closestDist = Math.abs(dx);
+      closest = c;
+    }
+  }
+  return closest;
+}
+
+function removeFromAll(id) {
+  for (const t of state.tiers) {
+    const i = t.items.indexOf(id);
+    if (i >= 0) t.items.splice(i, 1);
+  }
+  const i = state.pool.indexOf(id);
+  if (i >= 0) state.pool.splice(i, 1);
+}
+
+document.getElementById("reset").addEventListener("click", () => {
+  if (!confirm("Reset all rankings?")) return;
+  state = defaultState();
+  history.replaceState(null, "", location.pathname + location.search);
+  saveState();
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
